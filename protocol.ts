@@ -100,6 +100,8 @@ export interface PollSettings {
   deck?: unknown;
   /** Which giving of the talk this is: each run keeps its own results. */
   run?: unknown;
+  /** The dev server's file to keep the answers in across restarts, relative to the deck. */
+  dataFile?: unknown;
   /** `false` for no reactions, a list of emoji for your own set, anything else = default. */
   reactions?: unknown;
   /** Seconds one person waits between two reactions. */

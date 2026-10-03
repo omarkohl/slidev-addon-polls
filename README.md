@@ -238,6 +238,7 @@ All settings live under `polls:` in the headmatter:
 | `polls.reactionCooldown` | Seconds between one person's reactions         | yes       |
 | `polls.deck`             | [Keeps decks apart](#decks-and-runs)           | no        |
 | `polls.run`              | [Keeps talks apart](#decks-and-runs)           | no        |
+| `polls.dataFile`         | [Keeps answers](#where-answers-are-kept)       | no        |
 | `polls.showSlides`       | [Slides on phones](#show-the-slides-on-phones) | no        |
 | `polls.showDrawings`     | The presenter's drawings too (static builds)   | no        |
 
@@ -252,9 +253,26 @@ The controls appear under each poll, in presenter mode only:
 - **Open voting / Close voting**: phones can answer only while voting is open, once per
   person. Until voting closes they can change their answer, e.g. after a misclick.
 - **Reveal answer** (quiz only): closes voting and marks the right option everywhere.
-- **Reset**: clears the answers. Click it twice within 3 seconds, so a misclick is safe.
+- **Reset**: starts a new round with no answers. The old round is kept in the poll's
+  history (see [Where answers are kept](#where-answers-are-kept)). Click it twice within
+  3 seconds, so a misclick is safe.
 
-Answers are kept in memory for as long as the slidev server is running.
+### Where answers are kept
+
+In the server's memory. They survive slide changes and page reloads. Restarting `slidev`
+clears them, unless you name a file to keep them in, relative to the deck:
+
+```yaml
+polls:
+  dataFile: polls.json
+```
+
+The standalone backend takes the file as `DATA_FILE` instead (see
+[Polls with static builds](#polls-with-static-builds)). Either way, answers survive restarts, and a phone
+that answered before one still cannot answer twice. The file is also the results export:
+every deck, run and poll, with the rounds that were reset in each poll's `history`. It is
+written at most once a second, and on shutdown. Voter ids in it are random ids from the
+phones' local storage, nothing personal.
 
 ### Decks and runs
 
@@ -311,8 +329,12 @@ In addition to that, you will need to run your own polling backend as follows:
 1. Run the standalone backend:
 
    ```bash
-   PORT=3031 TOKEN=your-remote-password node node_modules/slidev-addon-polls/server/standalone.ts
+   PORT=3031 TOKEN=your-remote-password DATA_FILE=polls.json \
+     node node_modules/slidev-addon-polls/server/standalone.ts
    ```
+
+   `DATA_FILE` is optional: without it, answers are lost when the server stops. If the
+   file exists but cannot be read, the server refuses to start rather than overwrite it.
 
    The server is TypeScript that Node runs as it stands (v22.18+ or v23.6+). On an older
    Node, add `--experimental-strip-types`.

@@ -7,6 +7,7 @@
  * @author Denis Zhidkikh
  */
 import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import type { ResolvedSlidevOptions } from "@slidev/types";
 import type { Plugin } from "vite";
 import { label, type PollSettings } from "../protocol.ts";
@@ -17,6 +18,10 @@ const DECK_META = '<meta name="poll-deck" content="">';
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
+
+/** The deck's `polls:` headmatter. */
+const settingsOf = (options: ResolvedSlidevOptions) =>
+  (options.data.config as { polls?: PollSettings }).polls;
 
 /**
  * Read afresh every time, so rebuilding the page shows up without restarting Slidev.
@@ -31,16 +36,28 @@ function votePageHtml(options: ResolvedSlidevOptions): string {
   } catch {
     throw new Error("slidev-addon-polls: dist/vote.html is missing — run `npm run build`");
   }
-  const config = options.data.config as { polls?: PollSettings; aspectRatio: number };
-  const deck = label(config.polls?.deck);
+  const settings = settingsOf(options);
+  const deck = label(settings?.deck);
   if (deck !== undefined) {
     // A function, so a `$` in the name is not read as a replacement pattern.
     html = html.replace(DECK_META, () => `<meta name="poll-deck" content="${escapeHtml(deck)}">`);
   }
-  if (!config.polls?.showSlides) {
+  if (!settings?.showSlides) {
     return html;
   }
-  return html.replace("<html", `<html data-slides="${config.aspectRatio}"`);
+  return html.replace("<html", `<html data-slides="${options.data.config.aspectRatio}"`);
+}
+
+/** Whether a request's path names `file`, or the temporary file it is written through. */
+function asksFor(url: string | undefined, file: string): boolean {
+  const name = basename(file).toLowerCase();
+  let path: string;
+  try {
+    path = decodeURIComponent(url?.split("?")[0] ?? "").toLowerCase();
+  } catch {
+    return false; // malformed: Vite refuses it too
+  }
+  return path.split(/[\\/]/).some((part) => part === name || part === `${name}.tmp`);
 }
 
 export default (options: ResolvedSlidevOptions): Plugin => ({
@@ -50,14 +67,29 @@ export default (options: ResolvedSlidevOptions): Plugin => ({
     if (!server.httpServer) {
       return;
     }
-    attachPolls(server.httpServer, {
+    const dataFile = label(settingsOf(options)?.dataFile);
+    const polls = attachPolls(server.httpServer, {
       token: options.remote || undefined,
       joinUrl: () => {
         const lan = server.resolvedUrls?.network[0];
         return lan && `${lan}vote`;
       },
+      dataFile: dataFile && resolve(options.userRoot, dataFile),
+    });
+    // Slidev quits with `process.exit()` (q, Ctrl+C) and restarts on config changes by
+    // closing this server: write the last second's answers either way.
+    const flush = () => polls.flush();
+    process.on("exit", flush);
+    server.httpServer.on("close", () => {
+      flush();
+      process.off("exit", flush);
     });
     server.middlewares.use((req, res, next) => {
+      // Vite serves every file next to the deck, and this one holds answer keys and voter ids.
+      if (dataFile && asksFor(req.url, dataFile)) {
+        res.writeHead(403).end();
+        return;
+      }
       if (!/\/vote\/?$/.test(req.url?.split("?")[0] ?? "")) {
         return next();
       }
