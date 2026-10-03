@@ -1,9 +1,10 @@
 # The standalone poll backend, for decks built with `slidev build` and hosted statically.
 #
 #   docker build -t slidev-polls .
-#   docker run -d -p 3031:3031 -e TOKEN=your-remote-password -v polls:/data slidev-polls
+#   docker run -d -p 3031:3031 -e TOKEN=your-presenter-password -v polls:/data slidev-polls
 #
-# Answers are kept in /data/polls.json. Proxy `<deck url>/polls` to port 3031.
+# Answers are kept in /data/polls.json. Proxy `<deck url>/polls` to port 3031, and present
+# from `<deck url>/presenter?password=your-presenter-password`. See the README.
 FROM node:24-alpine
 
 WORKDIR /app

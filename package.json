@@ -35,6 +35,8 @@
     "slidev": ">=v51.0.0"
   },
   "files": [
+    "Dockerfile",
+    ".dockerignore",
     "components",
     "server",
     "setup",

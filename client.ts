@@ -45,7 +45,9 @@ export const onVotingPage = (() => {
  * from the address), then the dev server's `--remote` value.
  */
 function presenterToken(): string | undefined {
-  const fromAddress = new URLSearchParams(location.search).get("password");
+  // With `routerMode: hash` the query sits inside the hash: `#/presenter/1?password=…`.
+  const query = location.hash.includes("?") ? location.hash.split("?")[1] : location.search;
+  const fromAddress = new URLSearchParams(query).get("password");
   const remote = typeof configs.remote === "string" ? configs.remote : undefined;
   try {
     if (fromAddress) {

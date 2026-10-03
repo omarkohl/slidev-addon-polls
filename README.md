@@ -220,7 +220,7 @@ Notes:
 
 - On the dev server, Slidev's own sync moves the slides. In a static build, the poll server
   syncs them and only the presenter can move them. This needs `TOKEN`, see
-  [Polls with static builds](#polls-with-static-builds).
+  [Hosting a built deck](#hosting-a-built-deck-slidev-build).
 - `showDrawings` needs `showSlides`. On the dev server, Slidev sends the drawings to everyone anyway.
   A page whose drawing grows past 256 kB stops syncing, with a warning in the presenter's console.
 - Phones load the whole deck, so a quiz's answer can be read from its JavaScript.
@@ -268,7 +268,7 @@ polls:
 ```
 
 The standalone backend takes the file as `DATA_FILE` instead (see
-[Polls with static builds](#polls-with-static-builds)). Either way, answers survive restarts, and a phone
+[Hosting a built deck](#hosting-a-built-deck-slidev-build)). Either way, answers survive restarts, and a phone
 that answered before one still cannot answer twice. The file is also the results export:
 every deck, run and poll, with the rounds that were reset in each poll's `history`. It is
 written at most once a second, and on shutdown. Voter ids in it are random ids from the
@@ -293,12 +293,12 @@ polls:
 ### Fetching the results
 
 ```bash
-curl -H "Authorization: Bearer your-remote-password" \
+curl -H "Authorization: Bearer your-presenter-password" \
   "http://localhost:3030/polls/results?deck=intro-to-git&run=2026-09-23-morning"
 ```
 
 Leave out `run` for every run of the deck, and `deck` for a deck without `polls.deck`. In a
-browser, `&token=your-remote-password` works instead of the header. The answer is JSON:
+browser, `&token=your-presenter-password` works instead of the header. The answer is JSON:
 each poll's counts, its answer key, and the rounds that were reset. It never says who
 answered what. It needs the presenter password because it shows what the room must not
 see yet.
@@ -306,7 +306,8 @@ see yet.
 ### Who can run polls
 
 On the dev server, Slidev hands the `--remote` password to every browser that opens the deck,
-and its sync takes slide changes from anyone. For a big or untrusted room, use a static build.
+and its sync takes slide changes from anyone. For a big or untrusted room,
+[host a built deck](#hosting-a-built-deck-slidev-build).
 
 ## Setting the voting page URL
 
@@ -324,7 +325,7 @@ The QR code and address on the slides come from the first of these that applies:
 3. The dev server's LAN address.
 
 Phones must be able to reach that address. Some networks block devices
-from reaching each other. There, use `--tunnel` or host the deck on a server.
+from reaching each other. There, use `--tunnel` or [host the deck on a server](#hosting-a-built-deck-slidev-build).
 
 ## PDF export
 
@@ -333,36 +334,102 @@ The PDF export prints each poll as its question and lettered options only: no ba
 code or controls. A `<PollSet>` prints all its questions one under another, or one per
 page with `--with-clicks`.
 
-## Polls with static builds
+## Hosting a built deck (`slidev build`)
 
-You can technically get polls working with static Slived slides.
-Running `slidev build` with the addon enabled will place the voting page `vote/index.html` into the build output folder.
-In addition to that, you will need to run your own polling backend as follows:
+`slidev --remote` is all you need to present from your laptop. Host a built deck with its
+own poll server instead when:
 
-1. Run the standalone backend:
+- the phones cannot reach your laptop (eduroam and many venue networks block that),
+- the deck should stay online at a fixed address, e.g. as course material,
+- several lecturers or decks should share one poll server,
+- the results should survive restarts and be collected across talks.
 
-   ```bash
-   PORT=3031 TOKEN=your-remote-password DATA_FILE=polls.json \
-     node node_modules/slidev-addon-polls/server/standalone.ts
-   ```
+**What lives where:**
 
-   `DATA_FILE` is optional: without it, answers are lost when the server stops. If the
-   file exists but cannot be read, the server refuses to start rather than overwrite it.
+- **Slides and poll questions:** in the built deck, on any static host (nginx, GitHub
+  Pages, …). The questions stay in `slides.md` as `<Poll>`s. The poll server never reads
+  the deck: the presenter's browser sends it the questions when the presenter view opens.
+  So a new or edited question means building and deploying the deck again.
+- **The voting page:** in the built deck too, as `vote/index.html`, with the deck's
+  `polls.deck` written into it.
+- **Answers and results:** on the poll server, in its `DATA_FILE`.
 
-   Or with Docker, keeping the answers in a volume:
+**1. Build the deck.** Name it, and the occasion, in the headmatter
+(see [Decks and runs](#decks-and-runs)):
 
-   ```bash
-   docker build -t slidev-polls .
-   docker run -d -p 3031:3031 -e TOKEN=your-remote-password -v polls:/data slidev-polls
-   ```
+```yaml
+addons:
+  - slidev-addon-polls
+polls:
+  deck: intro-to-git
+  run: 2026-09-23-morning
+```
 
-   The server is TypeScript that Node runs as it stands (v22.18+ or v23.6+). On an older
-   Node, add `--experimental-strip-types`.
+```bash
+slidev build slides.md
+```
 
-2. Proxy `<deck url>/polls` to it, including WebSocket upgrades.
-3. Open the presenter view as `<deck url>/presenter?password=<TOKEN>`.
+**2. Run the poll server.** With Docker, keeping the answers in a volume:
 
-Without `TOKEN`, anyone can present, and the slides on phones don't follow the presenter.
+```bash
+docker build -t slidev-polls node_modules/slidev-addon-polls
+docker run -d --name polls -p 3031:3031 -e TOKEN=your-presenter-password -v polls:/data slidev-polls
+```
+
+Or with Node (v22.18+ or v23.6+, which run its TypeScript as it stands, but not inside
+`node_modules`, so give it a copy):
+
+```bash
+cp -rL node_modules/slidev-addon-polls poll-server
+(cd poll-server && npm install --omit=dev --ignore-scripts)
+PORT=3031 TOKEN=your-presenter-password DATA_FILE=polls.json \
+  node poll-server/server/standalone.ts
+```
+
+Without `DATA_FILE`, answers are lost when the server stops. If the file exists but
+cannot be read, the server refuses to start rather than overwrite it. Without `TOKEN`,
+anyone who opens the presenter view can run the polls, and the
+[slides on phones](#show-the-slides-on-phones) do not follow the presenter.
+
+**3. Serve the deck, and proxy `/polls` to the poll server** on the same address, with
+WebSocket upgrades. For nginx:
+
+```nginx
+server {
+  listen 80;
+  root /path/to/dist;
+  absolute_redirect off; # /vote -> /vote/ keeps the host and port the phone used
+
+  # The poll server: WebSocket at /polls, results at /polls/results.
+  location /polls {
+    proxy_pass http://localhost:3031;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 1h;
+  }
+
+  # The deck is a single-page app: /presenter/3 and the like get index.html.
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+```
+
+With `slidev build --base /intro-to-git/`, put the deck and `location /intro-to-git/polls`
+under that path instead.
+
+**4. Present from `/presenter?password=your-presenter-password`.** A built deck has no
+`--remote` password, so the addon takes it from this address and sends it to the poll
+server, which checks it against `TOKEN`. It is never part of the built files. The poll
+controls show under each poll. With a wrong or missing password they say the server
+rejected it. Slidev's own presenter view is not password-protected in a built deck, so
+anyone can open it and read the speaker notes; `slidev build --without-notes` leaves them
+out.
+
+**5. Fetch the results** from `/polls/results` (see
+[Fetching the results](#fetching-the-results)), or copy the data file off the server:
+`docker cp polls:/data/polls.json .`
 
 ## Development
 
