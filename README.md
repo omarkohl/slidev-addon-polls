@@ -349,6 +349,13 @@ In addition to that, you will need to run your own polling backend as follows:
    `DATA_FILE` is optional: without it, answers are lost when the server stops. If the
    file exists but cannot be read, the server refuses to start rather than overwrite it.
 
+   Or with Docker, keeping the answers in a volume:
+
+   ```bash
+   docker build -t slidev-polls .
+   docker run -d -p 3031:3031 -e TOKEN=your-remote-password -v polls:/data slidev-polls
+   ```
+
    The server is TypeScript that Node runs as it stands (v22.18+ or v23.6+). On an older
    Node, add `--experimental-strip-types`.
 
