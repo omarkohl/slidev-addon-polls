@@ -296,8 +296,9 @@ function act(type: "open" | "close" | "reveal" | "reset", event: MouseEvent) {
   max-width: var(--poll-qr-band, none);
 }
 .poll-corner :deep(figcaption) {
-  max-width: 110px;
+  max-width: 160px;
   margin: 0;
+  font-size: 0.8em;
   text-align: right;
 }
 .poll-corner-gap {
@@ -449,6 +450,6 @@ function act(type: "open" | "close" | "reveal" | "reset", event: MouseEvent) {
 /* The slide's top right corner holds the QR code and its address, so a long title wraps
    before them. */
 .slidev-layout:has(.poll-corner) h1 {
-  padding-right: calc(var(--poll-qr-size, 140px) + 120px);
+  padding-right: calc(var(--poll-qr-size, 140px) + 170px); /* code + gap + caption */
 }
 </style>

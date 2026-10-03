@@ -32,6 +32,8 @@ const url = computed(
 );
 
 const shown = computed(() => new URL(url.value));
+// Wrap points after each dot, so a long host breaks between labels instead of mid-word.
+const hostParts = computed(() => shown.value.host.split(/(?<=\.)/));
 
 const svg = ref("");
 watchEffect(async () => {
@@ -53,8 +55,10 @@ watchEffect(async () => {
   <figure v-if="!onVotingPage" class="poll-qr">
     <!-- Always black on white, whatever the slide's colours: that is what phones scan best. -->
     <div class="poll-qr-code" role="img" :aria-label="`QR code for ${url}`" v-html="svg" />
-    <!-- <wbr>: if the address has to wrap, wrap it before the path, not mid-word. -->
-    <figcaption>{{ shown.host }}<wbr />{{ shown.pathname }}</figcaption>
+    <!-- <wbr>: if the address has to wrap, wrap it after a dot or before the path, not mid-word. -->
+    <figcaption>
+      <template v-for="(part, i) in hostParts" :key="i">{{ part }}<wbr /></template>{{ shown.pathname }}
+    </figcaption>
   </figure>
 </template>
 
@@ -69,7 +73,7 @@ watchEffect(async () => {
 figcaption {
   margin-top: 0.5em;
   text-align: center; /* on the code's axis */
-  font-size: 0.6em;
+  font-size: 2em;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }

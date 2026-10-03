@@ -13,7 +13,7 @@ polls:
 
 Scan, vote, watch the slide update.
 
-<PollQr class="w-40 mx-auto mt-8" />
+<PollQr class="w-70 mx-auto mt-8" />
 
 <!--
 Run with `npm run dev`, open the presenter view, and open /vote on your phone.
