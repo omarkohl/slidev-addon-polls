@@ -325,7 +325,61 @@ The QR code and address on the slides come from the first of these that applies:
 3. The dev server's LAN address.
 
 Phones must be able to reach that address. Some networks block devices
-from reaching each other. There, use `--tunnel` or [host the deck on a server](#hosting-a-built-deck-slidev-build).
+from reaching each other. There, [present through a tunnel](#presenting-from-your-laptop-through-a-tunnel)
+or [host the deck on a server](#hosting-a-built-deck-slidev-build).
+
+## Presenting from your laptop through a tunnel
+
+A tunnel gives your local `slidev` a public HTTPS address, so phones on mobile data or a
+locked-down wifi can vote. Votes, reactions and the voting page all go through it: the
+poll backend runs on the same port as the slides. Anyone with the address can see the
+slides, and running the polls takes the `--remote` password, with the limits described in
+[Who can run polls](#who-can-run-polls).
+
+### Cloudflare Quick Tunnel
+
+No account needed. Slidev starts it for you:
+
+```bash
+slidev slides.md --remote=your-password --tunnel
+```
+
+Slidev prints the address as `remote via tunnel`, e.g.
+`https://something.trycloudflare.com/`. It changes on every start. Open the presenter
+view **at that address** (`…trycloudflare.com/presenter`), not at `localhost`: the QR
+code then points there. Or put `https://….trycloudflare.com/vote` in the headmatter as `polls.url`.
+
+### Tailscale Funnel
+
+Needs a Tailscale account with [Funnel](https://tailscale.com/kb/1223/funnel) enabled for
+your machine. The address stays the same across talks,
+`https://<machine>.<tailnet>.ts.net`.
+
+1. Let Vite answer to that host, in a `vite.config.ts` next to `slides.md`:
+
+   ```ts
+   import { defineConfig } from "vite";
+
+   export default defineConfig({
+     server: { allowedHosts: [".ts.net"] },
+   });
+   ```
+
+2. Point the QR code at it, in the headmatter:
+
+   ```yaml
+   polls:
+     url: https://<machine>.<tailnet>.ts.net/vote
+   ```
+
+3. Start Slidev and the funnel, in two terminals:
+
+   ```bash
+   slidev slides.md --remote=your-password   # port 3030
+   tailscale funnel 3030
+   ```
+
+   `tailscale funnel` runs until Ctrl+C. Present from `localhost:3030/presenter` as usual.
 
 ## PDF export
 
