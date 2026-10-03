@@ -9,15 +9,20 @@
 import { readFileSync } from "node:fs";
 import type { ResolvedSlidevOptions } from "@slidev/types";
 import type { Plugin } from "vite";
-import type { PollSettings } from "../protocol.ts";
+import { label, type PollSettings } from "../protocol.ts";
 import { attachPolls } from "../server/polls.ts";
 
 const votePage = new URL("../dist/vote.html", import.meta.url);
+const DECK_META = '<meta name="poll-deck" content="">';
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
 
 /**
  * Read afresh every time, so rebuilding the page shows up without restarting Slidev.
- * A deck that sets `polls.showSlides` gets its aspect ratio on `<html>`, which tells the
- * page to embed the slides.
+ * The deck's `polls.deck` is put in, so the phones join this deck's room. A deck that sets
+ * `polls.showSlides` gets its aspect ratio on `<html>`, which tells the page to embed the
+ * slides.
  */
 function votePageHtml(options: ResolvedSlidevOptions): string {
   let html: string;
@@ -27,6 +32,11 @@ function votePageHtml(options: ResolvedSlidevOptions): string {
     throw new Error("slidev-addon-polls: dist/vote.html is missing — run `npm run build`");
   }
   const config = options.data.config as { polls?: PollSettings; aspectRatio: number };
+  const deck = label(config.polls?.deck);
+  if (deck !== undefined) {
+    // A function, so a `$` in the name is not read as a replacement pattern.
+    html = html.replace(DECK_META, () => `<meta name="poll-deck" content="${escapeHtml(deck)}">`);
+  }
   if (!config.polls?.showSlides) {
     return html;
   }

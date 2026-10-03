@@ -236,6 +236,8 @@ All settings live under `polls:` in the headmatter:
 | `polls.url`              | Voting page address, see below                 | no        |
 | `polls.reactions`        | Which [reactions](#reactions) to show          | yes       |
 | `polls.reactionCooldown` | Seconds between one person's reactions         | yes       |
+| `polls.deck`             | [Keeps decks apart](#decks-and-runs)           | no        |
+| `polls.run`              | [Keeps talks apart](#decks-and-runs)           | no        |
 | `polls.showSlides`       | [Slides on phones](#show-the-slides-on-phones) | no        |
 | `polls.showDrawings`     | The presenter's drawings too (static builds)   | no        |
 
@@ -253,6 +255,24 @@ The controls appear under each poll, in presenter mode only:
 - **Reset**: clears the answers. Click it twice within 3 seconds, so a misclick is safe.
 
 Answers are kept in memory for as long as the slidev server is running.
+
+### Decks and runs
+
+Name the deck and the occasion in the headmatter:
+
+```yaml
+polls:
+  deck: intro-to-git # keeps this deck apart from others on a shared poll server
+  run: 2026-09-23-morning # each run keeps its own results
+```
+
+- **`polls.deck`** matters when several decks share the standalone backend: each deck is a
+  room of its own, and its voting page joins that room. Without it, all decks share one.
+- **`polls.run`**: giving the talk again under a new label starts every poll afresh. The
+  earlier run's results are kept, and switching back to its label picks them up again.
+  With a static build, changing it means building again.
+
+### Who can run polls
 
 On the dev server, Slidev hands the `--remote` password to every browser that opens the deck,
 and its sync takes slide changes from anyone. For a big or untrusted room, use a static build.

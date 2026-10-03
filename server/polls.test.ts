@@ -35,12 +35,18 @@ interface Peer {
   close(): void;
 }
 
-async function join(url: string, hello: { role?: Role; token?: string; voter?: string }) {
+type Hello = Omit<Extract<ClientMessage, { type: "hello" }>, "type" | "role"> & {
+  role?: Role;
+  /** Goes on the socket address, not in the message. */
+  token?: string;
+};
+
+async function join(url: string, { token, ...hello }: Hello) {
   const address = new URL(url);
   if (hello.role === "presenter") {
     address.searchParams.set("presenter", "");
-    if (hello.token) {
-      address.searchParams.set("token", hello.token);
+    if (token) {
+      address.searchParams.set("token", token);
     }
   }
   const socket = new WebSocket(address);
@@ -67,11 +73,7 @@ async function join(url: string, hello: { role?: Role; token?: string; voter?: s
     }
   });
   await new Promise<void>((resolve) => socket.on("open", () => resolve()));
-  peer.say({
-    type: "hello",
-    role: hello.role ?? "audience",
-    voter: hello.voter,
-  });
+  peer.say({ ...hello, type: "hello", role: hello.role ?? "audience" });
   return peer;
 }
 
@@ -421,6 +423,58 @@ test("a new presenter tab wipes the old tab's drawings from the screens, also fr
     "a screen that joins later, or was offline during the wipe, drops its stale strokes",
   );
   for (const peer of [presenter, screen, reloaded, late]) {
+    peer.close();
+  }
+  http.close();
+});
+
+test("decks sharing a server keep apart, and each run of a deck keeps its own results", async () => {
+  const { http, url } = await serve();
+  const poll = { id: "q", slide: 1, question: "Same id in both decks?", options: ["y", "n"] };
+  const give = async (deck: string, run: string, option: number) => {
+    const presenter = await join(url, { role: "presenter", deck, run });
+    const phone = await join(url, { voter: `${deck}-${run}`, deck });
+    presenter.say({ type: "define", polls: [poll] });
+    presenter.say({ type: "slide", slide: 1, ids: [poll.id], reactions: [] });
+    presenter.say({ type: "open", id: poll.id });
+    await after(120);
+    phone.say({ type: "vote", id: poll.id, option });
+    await after(120);
+    return { presenter, phone };
+  };
+
+  const a = await give("a", "monday", 0);
+  const b = await give("b", "monday", 1);
+  assert.deepEqual(pollAt(a.phone, 0).votes, [1, 0], "deck b's vote stayed in deck b");
+  assert.deepEqual(pollAt(b.phone, 0).votes, [0, 1]);
+  assert.equal(seen(a.phone).audience, 1);
+
+  const again = await give("a", "tuesday", 1);
+  assert.deepEqual(pollAt(again.phone, 0).votes, [0, 1], "a new run starts empty");
+  assert.deepEqual(pollAt(a.phone, 0).votes, [0, 1], "and the room follows it");
+
+  const back = await join(url, { role: "presenter", deck: "a", run: "monday" });
+  await after(120);
+  assert.deepEqual(pollAt(back, 0).votes, [1, 0], "monday's results are still there");
+
+  for (const peer of [a, b, again].flatMap((it) => [it.presenter, it.phone]).concat(back)) {
+    peer.close();
+  }
+  http.close();
+});
+
+test("the presenter's slide state stays in its own deck", async () => {
+  const { http, url } = await serve({ token: "secret" });
+  const presenter = await join(url, { role: "presenter", token: "secret", deck: "a" });
+  const screen = await join(url, { role: "display", deck: "a" });
+  const other = await join(url, { role: "display", deck: "b" });
+  presenter.say({ type: "sync", channel: "shared", data: { page: 2 } });
+  await after(120);
+  const late = await join(url, { role: "display", deck: "b" });
+  await after(120);
+  assert.equal(screen.sync.length, 1);
+  assert.equal(other.sync.length + late.sync.length, 0);
+  for (const peer of [presenter, screen, other, late]) {
     peer.close();
   }
   http.close();

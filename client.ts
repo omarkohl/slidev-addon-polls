@@ -12,6 +12,7 @@ import { reactive } from "vue";
 import configs from "#slidev/configs";
 import {
   type ClientMessage,
+  label,
   type PollDef,
   type PollSettings,
   type PollView,
@@ -231,7 +232,12 @@ class PollsClient {
 
   /** First thing said on a new socket: who we are, then what our screen shows. */
   #greet(): void {
-    this.send({ type: "hello", role: this.#presenter ? "presenter" : "display" });
+    this.send({
+      type: "hello",
+      role: this.#presenter ? "presenter" : "display",
+      deck: label(settings.deck),
+      run: label(settings.run),
+    });
     if (this.#presenter) {
       slideSync?.resend();
     }
