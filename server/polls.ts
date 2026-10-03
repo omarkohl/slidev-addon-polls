@@ -10,7 +10,7 @@
  * @author Claude
  * @author Denis Zhidkikh
  */
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { type WebSocket, WebSocketServer } from "ws";
 import {
@@ -71,6 +71,26 @@ export interface PollOptions {
 export interface PollServer {
   /** Writes pending changes to the data file now. Call it before the process exits. */
   flush(): void;
+  /**
+   * Answers `GET <base>/polls/results?deck=…&run=…` and returns true, or returns false for
+   * any other request. Without `run`, every run of the deck.
+   */
+  serveResults(req: IncomingMessage, res: ServerResponse): boolean;
+}
+
+/**
+ * A request's path and query. Not `new URL()`: that throws on an address like `//`, and
+ * nothing catches it, so any passer-by could stop the standalone server.
+ */
+function addressOf(req: IncomingMessage) {
+  const [pathname = "/", query] = (req.url ?? "/").split("?", 2);
+  return { pathname, searchParams: new URLSearchParams(query) };
+}
+
+/** A poll's results, for export: everything but who answered what. */
+function exported(poll: Poll) {
+  const { answers, banned, words, ...rest } = poll;
+  return { ...rest, total: answers.size, words: [...words] };
 }
 
 /** What the server remembers about one connected socket, once it has said hello. */
@@ -567,7 +587,7 @@ export function attachPolls(httpServer: UpgradableServer, options: PollOptions =
 
   httpServer.on("upgrade", (req, socket, head) => {
     // Anything else (Vite's HMR socket) is someone else's.
-    const { pathname, searchParams } = new URL(req.url ?? "/", "http://x");
+    const { pathname, searchParams } = addressOf(req);
     if (!pathname.endsWith("/polls")) {
       return;
     }
@@ -606,7 +626,40 @@ export function attachPolls(httpServer: UpgradableServer, options: PollOptions =
     });
   }
 
-  return { flush: () => store?.flush() };
+  function serveResults(req: IncomingMessage, res: ServerResponse): boolean {
+    const { pathname, searchParams } = addressOf(req);
+    if (req.method !== "GET" || !pathname.endsWith("/polls/results")) {
+      return false;
+    }
+    const reply = (status: number, body: unknown) => {
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(body, null, 2));
+    };
+    // The results hold what the room must not see yet: answer keys, unmoderated words.
+    const given = req.headers.authorization?.replace(/^Bearer /, "") ?? searchParams.get("token");
+    if (token && given !== token) {
+      reply(401, { error: "Send the presenter password as `Authorization: Bearer …`." });
+      return true;
+    }
+    const deck = decks.get(searchParams.get("deck") ?? "");
+    const only = searchParams.get("run");
+    const runs = [...(deck?.runs ?? [])].filter(([label]) => only === null || label === only);
+    if (!runs.length) {
+      reply(404, { error: "No such deck or run." });
+      return true;
+    }
+    reply(
+      200,
+      runs.map(([label, run]) => ({
+        run: label,
+        polls: [...run.polls.values()].map(exported),
+        tally: Object.fromEntries(run.tally),
+      })),
+    );
+    return true;
+  }
+
+  return { flush: () => store?.flush(), serveResults };
 }
 
 /** Everything the server has collected, as the data file keeps it. */

@@ -290,6 +290,19 @@ polls:
   earlier run's results are kept, and switching back to its label picks them up again.
   With a static build, changing it means building again.
 
+### Fetching the results
+
+```bash
+curl -H "Authorization: Bearer your-remote-password" \
+  "http://localhost:3030/polls/results?deck=intro-to-git&run=2026-09-23-morning"
+```
+
+Leave out `run` for every run of the deck, and `deck` for a deck without `polls.deck`. In a
+browser, `&token=your-remote-password` works instead of the header. The answer is JSON:
+each poll's counts, its answer key, and the rounds that were reset. It never says who
+answered what. It needs the presenter password because it shows what the room must not
+see yet.
+
 ### Who can run polls
 
 On the dev server, Slidev hands the `--remote` password to every browser that opens the deck,

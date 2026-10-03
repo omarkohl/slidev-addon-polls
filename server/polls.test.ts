@@ -127,7 +127,11 @@ const seesOpen = (peer: Peer, index = 0) =>
 
 /** A poll server on a free port, and the address its sockets connect to. */
 async function serve(options: Parameters<typeof attachPolls>[1] = {}) {
-  const http = createServer();
+  const http = createServer((req, res) => {
+    if (!polls.serveResults(req, res)) {
+      res.writeHead(404).end();
+    }
+  });
   const polls = attachPolls(http, options);
   opened.push(() => {
     http.closeAllConnections();
@@ -564,4 +568,46 @@ test("a data file that cannot be written does not stop the server, and is writte
   mkdirSync(dir);
   polls.flush();
   assert.equal(JSON.parse(readFileSync(dataFile, "utf8")).decks[0][0], "d");
+});
+
+test("the results are the presenter's to fetch, per deck and run, without voter ids", async () => {
+  const { url } = await serve({ token: "secret" });
+  const results = (query: string, headers: Record<string, string> = {}) =>
+    fetch(`${url.replace(/^ws/, "http")}/results?${query}`, { headers });
+  const poll = { id: "q", slide: 2, question: "2+2?", options: ["3", "4"], correct: 1 };
+  for (const run of ["monday", "tuesday"]) {
+    const presenter = await join(url, { role: "presenter", token: "secret", deck: "d", run });
+    const phone = await join(url, { voter: `voter-${run}`, deck: "d" });
+    presenter.say({ type: "define", polls: [poll] });
+    presenter.say({ type: "open", id: poll.id });
+    await seesOpen(phone);
+    phone.say({ type: "vote", id: poll.id, option: 1 });
+    await eventually(() => assert.equal(pollAt(presenter, 0).total, 1));
+  }
+
+  assert.equal((await results("deck=d")).status, 401, "no password, no answer key");
+  assert.equal((await results("deck=d&token=nope")).status, 401);
+  assert.equal((await results("deck=elsewhere&token=secret")).status, 404);
+
+  const all = await results("deck=d", { Authorization: "Bearer secret" });
+  assert.equal(all.status, 200);
+  const runs = await all.json();
+  assert.deepEqual(
+    runs.map((run: { run: string }) => run.run),
+    ["monday", "tuesday"],
+  );
+  const text = JSON.stringify(runs);
+  assert.ok(!text.includes("voter-"), "who answered what stays on the server");
+
+  const [monday] = await (await results("deck=d&run=monday&token=secret")).json();
+  assert.equal(monday.run, "monday");
+  assert.deepEqual(monday.polls[0].votes, [0, 1]);
+  assert.equal(monday.polls[0].correct, 1);
+  assert.equal(monday.polls[0].total, 1);
+});
+
+test("an address that is no valid URL gets an answer, not a crash", async () => {
+  const { url } = await serve();
+  const origin = url.replace(/^ws/, "http").replace("/polls", "");
+  assert.equal((await fetch(`${origin}//`)).status, 404);
 });

@@ -19,7 +19,11 @@ const port = Number(process.env.PORT) || 3031;
 if (!process.env.TOKEN) {
   console.warn("[polls] No TOKEN set: anyone may present, and live slides are off.");
 }
-const server = createServer((_req, res) => res.writeHead(426).end("WebSocket only"));
+const server = createServer((req, res) => {
+  if (!polls.serveResults(req, res)) {
+    res.writeHead(426).end("WebSocket only");
+  }
+});
 const polls = attachPolls(server, { token: process.env.TOKEN, dataFile: process.env.DATA_FILE });
 server.listen(port, () => console.log(`[polls] ws://localhost:${port}/polls`));
 

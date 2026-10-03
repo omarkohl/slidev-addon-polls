@@ -90,6 +90,9 @@ export default (options: ResolvedSlidevOptions): Plugin => ({
         res.writeHead(403).end();
         return;
       }
+      if (polls.serveResults(req, res)) {
+        return;
+      }
       if (!/\/vote\/?$/.test(req.url?.split("?")[0] ?? "")) {
         return next();
       }
