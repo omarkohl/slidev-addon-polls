@@ -33,6 +33,60 @@ No extra server: the poll backend runs inside Slidev's own dev server.
 4. Open the **presenter view** and click **Open voting** under the poll.
 5. The audience scans the QR code on the slide, or opens `/vote`.
 
+### A new deck from scratch, with this fork
+
+[This fork](https://github.com/omarkohl/fork-slidev-addon-polls) has features that upstream
+does not have yet. A deck is a small npm project with Slidev, a theme and the addon in it:
+
+```bash
+mkdir my-deck && cd my-deck
+npm init -y
+npm install @slidev/cli @slidev/theme-default github:omarkohl/fork-slidev-addon-polls
+```
+
+Write the slides in `my-deck/slides.md`. The addon is called `slidev-addon-polls` here too:
+
+```md
+---
+theme: default
+addons:
+  - slidev-addon-polls
+---
+
+# My talk
+
+<PollQr class="w-60" />
+
+---
+
+# First question
+
+<Poll question="Tabs or spaces?" :options="['Tabs', 'Spaces']" />
+```
+
+Start it, and open the `presenter mode` address it prints:
+
+```bash
+npx slidev --remote=your-password
+```
+
+In a deck you already have, only the addon is missing:
+`npm install github:omarkohl/fork-slidev-addon-polls`. Run that again to update it.
+
+#### With a local checkout of the addon
+
+To change the addon and see it in your deck, clone it next to the deck:
+
+```bash
+git clone https://github.com/omarkohl/fork-slidev-addon-polls.git
+cd fork-slidev-addon-polls && npm install # also builds the voting page
+cd ../my-deck && npm install ../fork-slidev-addon-polls # instead of github:…
+```
+
+npm links the folder instead of copying it, so the deck uses your edits. Restart `slidev`
+after changing the server or `setup/`, and run `npm run build` in the checkout after
+changing the voting page (`server/vote.*`).
+
 ## Supported poll types
 
 |                                      |                                     |
