@@ -91,6 +91,7 @@ const deck = document.querySelector<HTMLMetaElement>('meta[name="poll-deck"]')?.
 const drafts: Record<string, string> = {};
 let socket: WebSocket | undefined;
 let coolTimer: ReturnType<typeof setTimeout> | undefined;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where a drag on the resize bar took hold: the pointer's position and the slides' size. */
 let grab: { from: number; size: number } | undefined;
 
@@ -106,6 +107,9 @@ const KEY_STEPS: Partial<Record<string, number>> = {
   Home: -Infinity,
   End: Infinity,
 };
+
+/** Milliseconds a toast stays up. */
+const TOAST_MS = 2500;
 
 /** Sends one message, and says whether it went. Nothing is queued while offline. */
 function send(msg: ClientMessage): boolean {
@@ -129,6 +133,9 @@ Alpine.data("votePage", () => ({
   coolUntil: load<number>("poll-cool-until") ?? 0,
   /** Read by `cooling` and `wait`; moved on only when a cooldown starts or runs out. */
   now: Date.now(),
+  /** The toast's text; kept after it hides, so it doesn't blank while fading out. */
+  toast: "",
+  toastShown: false,
 
   /** The slides' aspect ratio, when the deck shows them here. */
   slidesRatio: document.documentElement.dataset.slides,
@@ -301,6 +308,11 @@ Alpine.data("votePage", () => ({
   // ---- answering ---------------------------------------------------------------------
 
   vote(poll: PollView, option: number): void {
+    // The options stay tappable while voting is not open, so a tap can say why it did nothing.
+    if (poll.state !== "open") {
+      this.notify(poll.state === "idle" ? "Voting hasn't opened yet." : "Voting is closed.");
+      return;
+    }
     if (send({ type: "vote", id: poll.id, option })) {
       this.record(poll, option);
     }
@@ -322,6 +334,14 @@ Alpine.data("votePage", () => ({
     save("poll-cool-until", this.coolUntil);
     this.sent = emoji;
     this.tick();
+  },
+
+  /** Shows a short message for a moment. */
+  notify(text: string): void {
+    clearTimeout(toastTimer);
+    this.toast = text;
+    this.toastShown = true;
+    toastTimer = setTimeout(() => (this.toastShown = false), TOAST_MS);
   },
 
   record(poll: PollView, answer: number | string): void {

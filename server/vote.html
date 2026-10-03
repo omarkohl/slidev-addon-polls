@@ -119,9 +119,9 @@
       text-align: left; cursor: pointer;
       transition: border-color 0.15s, transform 0.1s;
     }
-    .option:enabled:hover { border-color: var(--fg); }
-    .option:enabled:active { transform: scale(0.985); }
-    .option:disabled { cursor: default; }
+    .option:enabled:not([aria-disabled="true"]):hover { border-color: var(--fg); }
+    .option:enabled:not([aria-disabled="true"]):active { transform: scale(0.985); }
+    .option:disabled, .option[aria-disabled="true"] { cursor: default; }
     .option > * { position: relative; }
     .option .bar {
       position: absolute; inset: 0 auto 0 0;
@@ -177,6 +177,16 @@
     @keyframes cooldown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
     @keyframes sent { 40% { transform: translateY(-0.5rem) scale(1.25); } }
     body.has-reactions main { padding-bottom: 7rem; }
+
+    /* Says why a tap did nothing, e.g. on an option while voting is not open. */
+    #toast {
+      position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2;
+      width: max-content; max-width: calc(100% - 2.5rem); padding: 0.7rem 1.1rem; border-radius: 0.6rem;
+      background: var(--fg); color: var(--bg);
+      font-size: 0.95rem; text-align: center;
+      transform: translateX(-50%);
+    }
+    body.has-reactions #toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 
     @media (prefers-reduced-motion: reduce) {
       .option { transition: none; }
@@ -256,7 +266,8 @@
                   wrong: poll.revealed && index !== poll.correct,
                 }"
                 :aria-pressed="answered(poll) === index"
-                :disabled="!online || poll.state !== 'open'"
+                :disabled="!online"
+                :aria-disabled="poll.state !== 'open'"
                 @click="vote(poll, index)"
               >
                 <span class="bar" x-show="showResults(poll)" :style="{ width: share(poll, index) + '%' }"></span>
@@ -325,6 +336,15 @@
       </button>
     </template>
   </nav>
+
+  <div
+    id="toast"
+    role="status"
+    style="display: none"
+    x-show="toastShown"
+    x-transition.opacity
+    x-text="toast"
+  ></div>
 
   <!--script-->
 </body>
